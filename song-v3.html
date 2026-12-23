@@ -1,0 +1,2414 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <!-- 確保 GitHub Pages / HTTPS 環境正常送出 Referer，避免 YouTube 嵌入出現 Error 153 -->
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>猜歌接唱機</title>
+  <style>
+    /* =====================================================================
+       極簡 KTV 舞台風格樣式（零外部框架相依，單頁免捲動）
+       ===================================================================== */
+    :root {
+      --bg-main: #060911;
+      --bg-card: #0f1626;
+      --bg-elev: #172033;
+      --border: rgba(255, 255, 255, 0.12);
+      --text-main: #f8fafc;
+      --text-sub: #94a3b8;
+      --gold: #f59e0b;
+      --gold-light: #fcd34d;
+      --rose: #f43f5e;
+      --cyan: #22d3ee;
+      --emerald: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 50% -10%, #17213a 0%, #070a12 58%, #04060b 100%);
+      color: var(--text-main);
+      font-family: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      overflow: hidden;
+    }
+
+    button, input, select {
+      font-family: inherit;
+    }
+
+    /* 主版面：全螢幕垂直彈性配置 */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 12px 16px 14px;
+      gap: 10px;
+    }
+
+    /* 頂部資訊與工具列 */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      background: linear-gradient(135deg, #fef08a 0%, #f59e0b 60%, #fb7185 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      white-space: nowrap;
+    }
+
+    .track-counter {
+      font-size: 12px;
+      font-weight: 800;
+      color: #cbd5e1;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .track-counter.practice-pill {
+      color: #fef08a;
+      background: rgba(245, 158, 11, 0.22);
+      border-color: rgba(251, 191, 36, 0.6);
+    }
+
+    .answer-chip {
+      font-size: 13px;
+      font-weight: 800;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      color: var(--text-sub);
+      max-width: 340px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+    }
+
+    .answer-chip.revealed {
+      color: #fef08a;
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(251, 191, 36, 0.5);
+    }
+
+    .top-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(23, 32, 51, 0.92);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .top-btn:hover {
+      background: #23304d;
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+
+    .top-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* 中央舞台區（自適應最大化 16:9 比例） */
+    .stage-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .stage-box {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-height: 100%;
+      max-width: calc((100vh - 150px) * 16 / 9);
+      aspect-ratio: 16 / 9;
+      background: #000000;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 56px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(251, 191, 36, 0.08);
+    }
+
+    /* YouTube IFrame 容器（絕不用 display:none 隱藏） */
+    .yt-holder {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      z-index: 1;
+    }
+
+    .yt-holder iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+
+    /* 全覆蓋防暴雷黑幕（只切換 opacity 與 pointer-events，徹底遮住標題列與縮圖） */
+    .blackout-mask {
+      position: absolute;
+      inset: -2px;
+      z-index: 30;
+      background: radial-gradient(circle at 50% 38%, #101727 0%, #05070c 68%, #020306 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      opacity: 1;
+      pointer-events: auto;
+      transition: opacity 0.42s ease;
+    }
+
+    .blackout-mask.hidden-curtain {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .mask-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      color: #67e8f9;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      margin-bottom: 18px;
+    }
+
+    .mask-badge.practice-badge {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: rgba(251, 191, 36, 0.65);
+      color: #fef08a;
+    }
+
+    /* 音浪動畫條 */
+    .eq-bars {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 7px;
+      height: 52px;
+      margin-bottom: 18px;
+    }
+
+    .eq-bar {
+      width: 8px;
+      height: 12px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #67e8f9 0%, #f59e0b 100%);
+      opacity: 0.35;
+      transition: height 0.2s ease, opacity 0.2s ease;
+    }
+
+    .eq-bars.active .eq-bar {
+      opacity: 1;
+      animation: eqBounce 0.9s ease-in-out infinite;
+    }
+
+    .eq-bars.active .eq-bar:nth-child(2) { animation-delay: 0.14s; }
+    .eq-bars.active .eq-bar:nth-child(3) { animation-delay: 0.28s; }
+    .eq-bars.active .eq-bar:nth-child(4) { animation-delay: 0.08s; }
+    .eq-bars.active .eq-bar:nth-child(5) { animation-delay: 0.36s; }
+    .eq-bars.active .eq-bar:nth-child(6) { animation-delay: 0.2s; }
+    .eq-bars.active .eq-bar:nth-child(7) { animation-delay: 0.44s; }
+
+    @keyframes eqBounce {
+      0%, 100% { height: 12px; }
+      50% { height: 50px; }
+    }
+
+    .mask-status {
+      font-size: clamp(22px, 3.6vw, 38px);
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      margin: 0 0 10px;
+      color: #ffffff;
+    }
+
+    .mask-answer-reveal {
+      display: none;
+      margin: 4px 0 14px;
+      padding: 10px 20px;
+      border-radius: 16px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      color: #fef08a;
+      font-size: clamp(18px, 2.6vw, 28px);
+      font-weight: 900;
+    }
+
+    .mask-answer-reveal.show {
+      display: inline-block;
+    }
+
+    .mask-progress-wrap {
+      width: min(440px, 86%);
+      margin-top: 8px;
+    }
+
+    .mask-progress-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+
+    .mask-progress-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #22d3ee 0%, #fbbf24 100%);
+      transition: width 0.12s linear;
+    }
+
+    .mask-time-text {
+      margin-top: 10px;
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text-sub);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 接唱右上角半透明倒數膠囊（不擋下方歌詞） */
+    .sing-corner-badge {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 8px 16px;
+      border-radius: 16px;
+      background: rgba(7, 10, 18, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-6px);
+      transition: opacity 0.25s ease, transform 0.25s ease, border-color 0.2s ease;
+    }
+
+    .sing-corner-badge.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .sing-corner-badge.warn {
+      border-color: rgba(251, 191, 36, 0.85);
+      background: rgba(45, 28, 6, 0.85);
+    }
+
+    .sing-corner-badge.fade {
+      border-color: rgba(244, 63, 94, 0.9);
+      background: rgba(58, 10, 22, 0.88);
+      animation: pulseBadge 0.8s ease-in-out infinite;
+    }
+
+    @keyframes pulseBadge {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    .sing-countdown-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: #94a3b8;
+      letter-spacing: 0.08em;
+    }
+
+    .sing-countdown-num {
+      font-size: 28px;
+      font-weight: 900;
+      line-height: 1.1;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sing-corner-badge.warn .sing-countdown-num { color: #fcd34d; }
+    .sing-corner-badge.fade .sing-countdown-num { color: #fda4af; }
+
+    /* 錯誤診斷覆蓋層 */
+    .error-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: rgba(6, 9, 17, 0.94);
+      backdrop-filter: blur(8px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+
+    .error-overlay.visible {
+      display: flex;
+    }
+
+    .error-title {
+      font-size: clamp(20px, 3vw, 28px);
+      font-weight: 900;
+      color: #fda4af;
+      margin: 0 0 10px;
+    }
+
+    .error-desc {
+      max-width: 520px;
+      font-size: 14px;
+      line-height: 1.65;
+      color: #cbd5e1;
+      margin: 0 0 20px;
+    }
+
+    .error-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    /* 底部核心控制列（8 顆精簡按鈕） */
+    .controls-bar {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .ctrl-btn {
+      height: 50px;
+      padding: 0 16px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: rgba(23, 32, 51, 0.94);
+      color: #f8fafc;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .ctrl-btn:hover {
+      background: #22304d;
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.96);
+    }
+
+    .ctrl-btn.icon-only {
+      width: 50px;
+      padding: 0;
+      font-size: 18px;
+    }
+
+    .ctrl-btn.primary {
+      min-width: 120px;
+      background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
+      color: #0b1120;
+      border-color: rgba(254, 240, 138, 0.65);
+    }
+
+    .ctrl-btn.primary:hover {
+      filter: brightness(1.08);
+    }
+
+    .ctrl-btn.cyan {
+      background: rgba(14, 116, 144, 0.32);
+      border-color: rgba(34, 211, 238, 0.45);
+      color: #a5f3fc;
+    }
+
+    .ctrl-btn.hero {
+      min-width: 138px;
+      background: linear-gradient(135deg, #f43f5e 0%, #be123c 100%);
+      color: #ffffff;
+      border-color: rgba(253, 164, 175, 0.55);
+    }
+
+    .ctrl-btn.hero:hover {
+      filter: brightness(1.08);
+    }
+
+    .ctrl-btn.active-state {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: rgba(251, 191, 36, 0.65);
+      color: #fde68a;
+    }
+
+    .shortcut-hint {
+      font-size: 11px;
+      color: #64748b;
+      text-align: center;
+    }
+
+    /* Toast 提示 */
+    .toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      z-index: 120;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      color: #fef08a;
+      font-size: 13px;
+      font-weight: 800;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      max-width: 90vw;
+      text-align: center;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 歌單後台側邊抽屜 */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(2, 6, 15, 0.72);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 90;
+      width: min(560px, 100vw);
+      background: #0b1120;
+      border-left: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: -20px 0 60px rgba(0, 0, 0, 0.7);
+    }
+
+    .drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .drawer-title {
+      font-size: 16px;
+      font-weight: 900;
+      color: #fde68a;
+    }
+
+    .drawer-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 14px 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .drawer-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      background: rgba(6, 9, 17, 0.88);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* 後台表單 */
+    .form-card {
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(251, 191, 36, 0.24);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .form-row-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .form-row-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 11px;
+      font-weight: 800;
+      color: #cbd5e1;
+    }
+
+    .field input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #060911;
+      color: #ffffff;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .field input:focus {
+      border-color: var(--gold);
+    }
+
+    .field-hint {
+      font-size: 11px;
+      color: #67e8f9;
+      min-height: 15px;
+    }
+
+    .form-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    /* 小型工具按鈕 */
+    .sm-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.9);
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .sm-btn:hover { background: #334155; }
+    .sm-btn:active { transform: scale(0.96); }
+
+    .sm-btn.save {
+      background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
+      color: #0b1120;
+      border-color: rgba(254, 240, 138, 0.6);
+      font-weight: 900;
+    }
+
+    .sm-btn.cyan {
+      background: rgba(14, 116, 144, 0.35);
+      border-color: rgba(34, 211, 238, 0.45);
+      color: #a5f3fc;
+    }
+
+    .sm-btn.danger {
+      background: rgba(190, 18, 60, 0.26);
+      border-color: rgba(244, 63, 94, 0.45);
+      color: #fda4af;
+    }
+
+    /* 歌單清單項目 */
+    .song-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .song-item {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .song-item.active {
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(251, 191, 36, 0.65);
+    }
+
+    .song-top-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .song-meta {
+      flex: 1 1 180px;
+      min-width: 0;
+      cursor: pointer;
+    }
+
+    .song-title-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .cat-tag {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      color: #67e8f9;
+      white-space: nowrap;
+    }
+
+    .practice-tag {
+      font-size: 10px;
+      font-weight: 900;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.24);
+      border: 1px solid rgba(251, 191, 36, 0.65);
+      color: #fef08a;
+      white-space: nowrap;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(251, 191, 36, 0.25);
+      font-size: 12px;
+      font-weight: 700;
+      color: #fde68a;
+      cursor: pointer;
+    }
+
+    .checkbox-row input {
+      width: 16px;
+      height: 16px;
+      accent-color: #f59e0b;
+      cursor: pointer;
+    }
+
+    .song-sub {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--text-sub);
+    }
+
+    .song-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .song-thumbs {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .thumb-card {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      border-radius: 9px;
+      overflow: hidden;
+      background: #04070e;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .thumb-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .thumb-label {
+      position: absolute;
+      left: 6px;
+      bottom: 6px;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.78);
+      color: #f8fafc;
+    }
+
+    /* 自訂確認對話框（取代原生 confirm） */
+    .confirm-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 130;
+      background: rgba(2, 6, 15, 0.78);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .confirm-backdrop.open {
+      display: flex;
+    }
+
+    .confirm-card {
+      width: min(380px, 100%);
+      background: #0f172a;
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .confirm-title {
+      font-size: 16px;
+      font-weight: 900;
+      color: #fef08a;
+      margin: 0;
+    }
+
+    .confirm-msg {
+      font-size: 13px;
+      line-height: 1.6;
+      color: #cbd5e1;
+      margin: 0;
+    }
+
+    .confirm-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    /* 手機直式響應式排版（避免頂部按鈕擠壓重疊） */
+    @media (max-width: 760px) {
+      .app-shell {
+        padding: 8px 10px 10px;
+        gap: 8px;
+      }
+      .top-bar {
+        flex-wrap: wrap;
+        row-gap: 6px;
+        column-gap: 6px;
+      }
+      .top-left {
+        flex: 1 1 100%;
+        justify-content: space-between;
+      }
+      .top-right {
+        flex: 1 1 100%;
+        justify-content: space-between;
+      }
+      .answer-chip {
+        flex: 1 1 auto;
+        max-width: none;
+        font-size: 12px;
+      }
+      .top-btn {
+        padding: 6px 10px;
+        font-size: 12px;
+      }
+      .stage-box {
+        max-width: 100%;
+        height: auto;
+      }
+      .ctrl-btn {
+        height: 46px;
+        padding: 0 12px;
+        font-size: 13px;
+      }
+      .ctrl-btn.icon-only { width: 46px; }
+      .ctrl-btn.primary { min-width: 98px; }
+      .ctrl-btn.hero { min-width: 118px; }
+      .shortcut-hint { display: none; }
+      .form-row-4 { grid-template-columns: repeat(2, 1fr); }
+      .form-row-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toast" id="toast"></div>
+
+  <div class="app-shell">
+    <!-- 頂部狀態與工具列 -->
+    <header class="top-bar">
+      <div class="top-left">
+        <span class="brand-title">🎤 猜歌接唱機</span>
+        <span class="track-counter" id="trackCounter">🎯 範例練習題</span>
+      </div>
+      <div class="top-right">
+        <div class="answer-chip" id="answerChip">曲目已隱藏</div>
+        <button class="top-btn" id="btnOpenDrawer" type="button">⚙️ 歌單後台</button>
+        <button class="top-btn" id="btnFullscreen" type="button">⛶ 全螢幕</button>
+      </div>
+    </header>
+
+    <!-- 中央 16:9 舞台播放器 -->
+    <main class="stage-wrap">
+      <div class="stage-box" id="stageBox">
+        <!-- YouTube 單一持久播放器容器 -->
+        <div class="yt-holder">
+          <div id="ytPlayerMount"></div>
+        </div>
+
+        <!-- 接唱右上角半透明倒數膠囊 -->
+        <div class="sing-corner-badge" id="singCornerBadge">
+          <div class="sing-countdown-label">接唱倒數</div>
+          <div class="sing-countdown-num" id="singCountdownNum">01:00</div>
+        </div>
+
+        <!-- 全覆蓋防暴雷黑幕 -->
+        <div class="blackout-mask" id="blackoutMask">
+          <div class="mask-badge" id="maskBadge">🎯 範例練習題（熱身試玩）</div>
+          <div class="eq-bars" id="eqBars">
+            <div class="eq-bar"></div>
+            <div class="eq-bar"></div>
+            <div class="eq-bar"></div>
+            <div class="eq-bar"></div>
+            <div class="eq-bar"></div>
+            <div class="eq-bar"></div>
+            <div class="eq-bar"></div>
+          </div>
+          <h1 class="mask-status" id="maskStatus">準備就緒，等待播放前奏</h1>
+          <div class="mask-answer-reveal" id="maskAnswerReveal"></div>
+          <div class="mask-progress-wrap">
+            <div class="mask-progress-track">
+              <div class="mask-progress-fill" id="maskProgressFill"></div>
+            </div>
+            <div class="mask-time-text" id="maskTimeText">0:00 / 0:15</div>
+          </div>
+        </div>
+
+        <!-- 錯誤診斷提示層 -->
+        <div class="error-overlay" id="errorOverlay">
+          <h2 class="error-title" id="errorTitle">無法播放此影片</h2>
+          <p class="error-desc" id="errorDesc"></p>
+          <div class="error-actions" id="errorActions"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 底部 8 顆核心控制鈕 -->
+    <footer class="controls-bar">
+      <div class="controls-row">
+        <button class="ctrl-btn icon-only" id="btnPrev" type="button" title="上一首 (←)">←</button>
+        <button class="ctrl-btn primary" id="btnPlayIntro" type="button" title="播前奏 / 暫停 (Space)">▶ 播前奏</button>
+        <button class="ctrl-btn cyan" id="btnPlus5" type="button" title="延長 +5 秒 (H)">+5 秒</button>
+        <button class="ctrl-btn hero" id="btnRevealSing" type="button" title="揭曉並開唱 (Enter)">🎤 揭曉開唱</button>
+        <button class="ctrl-btn" id="btnReplay" type="button" title="重播本段 (R)">↺ 重播</button>
+        <button class="ctrl-btn" id="btnBlackout" type="button" title="手動切換黑幕 (B)">黑幕</button>
+        <button class="ctrl-btn" id="btnAnswer" type="button" title="顯示 / 隱藏答案 (A)">👁 答案</button>
+        <button class="ctrl-btn icon-only" id="btnNext" type="button" title="下一首 (→)">→</button>
+      </div>
+      <div class="shortcut-hint">
+        快捷鍵：Space 播前奏/暫停 ｜ H +5秒 ｜ Enter 揭曉開唱 ｜ R 重播 ｜ B 黑幕 ｜ A 答案 ｜ ← → 切歌
+      </div>
+    </footer>
+  </div>
+
+  <!-- 歌單後台抽屜 -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="drawer" aria-label="歌單後台管理">
+    <div class="drawer-header">
+      <div class="drawer-title">⚙️ 歌單後台管理（<span id="drawerCount">1 範例 + 30 正式題</span>）</div>
+      <button class="sm-btn" id="btnCloseDrawer" type="button">✕ 關閉</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- 新增 / 編輯表單 -->
+      <div class="form-card">
+        <div class="form-row-2">
+          <div class="field">
+            <label for="fTitle">歌名</label>
+            <input id="fTitle" type="text" placeholder="例：倔強" />
+          </div>
+          <div class="field">
+            <label for="fArtist">歌手</label>
+            <input id="fArtist" type="text" placeholder="例：五月天" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="fCategory">分類</label>
+          <input id="fCategory" type="text" placeholder="流行 / 台語 / 近期熱門 / 兒歌 / 經典老歌" />
+        </div>
+
+        <label class="checkbox-row">
+          <input id="fIsPractice" type="checkbox" />
+          <span>🎯 設為「範例練習題」（固定置頂於最前面，不計入正式第 1～30 題編號）</span>
+        </label>
+
+        <div class="field">
+          <label for="fOrig">原唱 MV 連結或 11 碼 ID（猜歌前奏用）</label>
+          <input id="fOrig" type="text" placeholder="貼上 YouTube 網址或 ID" />
+          <div class="field-hint" id="hOrig"></div>
+        </div>
+
+        <div class="field">
+          <label for="fKtv">KTV 純伴奏連結或 11 碼 ID（開唱用）</label>
+          <input id="fKtv" type="text" placeholder="貼上 YouTube 伴唱帶網址或 ID" />
+          <div class="field-hint" id="hKtv"></div>
+        </div>
+
+        <div class="form-row-4">
+          <div class="field">
+            <label for="fIntroStart">前奏起點</label>
+            <input id="fIntroStart" type="text" placeholder="0:00" />
+            <div class="field-hint" id="hIntroStart">0:00</div>
+          </div>
+          <div class="field">
+            <label for="fIntroEnd">猜歌停止點</label>
+            <input id="fIntroEnd" type="text" placeholder="0:15" />
+            <div class="field-hint" id="hIntroEnd">0:15</div>
+          </div>
+          <div class="field">
+            <label for="fSingStart">接唱起點</label>
+            <input id="fSingStart" type="text" placeholder="0:15" />
+            <div class="field-hint" id="hSingStart">0:15</div>
+          </div>
+          <div class="field">
+            <label for="fSingDur">接唱秒數</label>
+            <input id="fSingDur" type="number" min="5" max="180" value="60" />
+            <div class="field-hint">預設 60 秒</div>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button class="sm-btn" id="btnCancelEdit" type="button" style="display:none;">取消編輯</button>
+          <button class="sm-btn save" id="btnSaveSong" type="button">儲存歌曲</button>
+        </div>
+      </div>
+
+      <!-- 歌單清單 -->
+      <div class="song-list" id="songList"></div>
+    </div>
+
+    <div class="drawer-footer">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="sm-btn cyan" id="btnShuffleSongs" type="button">🔀 隨機打亂正式題</button>
+        <button class="sm-btn" id="btnExportJson" type="button">⬇️ 匯出 JSON</button>
+        <label class="sm-btn" style="cursor:pointer;">
+          ⬆️ 匯入 JSON
+          <input id="inputImportJson" type="file" accept=".json" style="display:none;" />
+        </label>
+      </div>
+      <button class="sm-btn danger" id="btnResetDefault" type="button">↺ 恢復預設（1 範例 + 30 題）</button>
+    </div>
+  </aside>
+
+  <!-- 自訂確認對話框 -->
+  <div class="confirm-backdrop" id="confirmBackdrop">
+    <div class="confirm-card">
+      <h3 class="confirm-title" id="confirmTitle">確認操作</h3>
+      <p class="confirm-msg" id="confirmMsg"></p>
+      <div class="confirm-actions">
+        <button class="sm-btn" id="btnConfirmCancel" type="button">取消</button>
+        <button class="sm-btn danger" id="btnConfirmOk" type="button">確認</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 預設歌單：最終定案版（1 題範例練習題 + 30 題正式題目）
+    // =========================================================================
+    const STORAGE_KEY = "song_guess_ktv_v6_final_31songs";
+    const FADE_SEC = 3;
+
+    const DEFAULT_SONGS = [
+      // --- 範例練習題（置頂熱身，不計入正式題號）---
+      { id: "yt_24", title: "告白氣球", artist: "周杰倫", category: "流行", isPractice: true, origId: "bu7nU9Mhpyo", ktvId: "Uf9x-vqwMGI", guessStart: 0, guessEnd: 15, singStart: 70, singDuration: 60 },
+      // --- 正式 30 題 ---
+      { id: "yt_29", title: "愛我別走", artist: "張震嶽", category: "流行", isPractice: false, origId: "zPeMFCDPgKE", ktvId: "szhpAJ8nEnk", guessStart: 0, guessEnd: 15, singStart: 20, singDuration: 60 },
+      { id: "yt_2", title: "愛拚才會贏", artist: "葉啟田", category: "台語", isPractice: false, origId: "rBiE1dNaSqg", ktvId: "HPgup6O5cck", guessStart: 0, guessEnd: 15, singStart: 24, singDuration: 60 },
+      { id: "yt_5", title: "一千個傷心的理由", artist: "張學友", category: "流行", isPractice: false, origId: "EodJoXhOLJg", ktvId: "kPhlJJYVn84", guessStart: 0, guessEnd: 15, singStart: 128, singDuration: 60 },
+      { id: "yt_7", title: "倔強", artist: "五月天", category: "流行", isPractice: false, origId: "R2s-H_crYkc", ktvId: "Hx2esILQsTM", guessStart: 0, guessEnd: 15, singStart: 180, singDuration: 60 },
+      { id: "yt_6", title: "豆豆龍", artist: "范曉萱", category: "兒歌", isPractice: false, origId: "dtpIisuH6nA", ktvId: "loRS7n5EsuU", guessStart: 0, guessEnd: 15, singStart: 30, singDuration: 60 },
+      { id: "yt_8", title: "浪子回頭", artist: "茄子蛋", category: "台語", isPractice: false, origId: "x3bDhtuC5yk", ktvId: "sQCuUwl2YT0", guessStart: 59, guessEnd: 89, singStart: 177, singDuration: 60 },
+      { id: "yt_10", title: "車站", artist: "張秀卿", category: "經典老歌", isPractice: false, origId: "WzwhMFMTxNU", ktvId: "_c4UFa26Rps", guessStart: 0, guessEnd: 30, singStart: 29, singDuration: 60 },
+      { id: "yt_3", title: "星期五晚上", artist: "Energy", category: "近期熱門", isPractice: false, origId: "btPv0-d3NbE", ktvId: "SmfBmirHWZg", guessStart: 0, guessEnd: 15, singStart: 4, singDuration: 60 },
+      { id: "yt_12", title: "三天三夜", artist: "張惠妹", category: "流行", isPractice: false, origId: "NFHb0OwmE-0", ktvId: "uHx_lmVwjyo", guessStart: 0, guessEnd: 15, singStart: 18, singDuration: 60 },
+      { id: "yt_9", title: "背對背擁抱", artist: "林俊傑", category: "流行", isPractice: false, origId: "7xgucJEqNDo", ktvId: "CJSz4wWo7MA", guessStart: 2, guessEnd: 20, singStart: 85, singDuration: 60 },
+      { id: "yt_13", title: "歡喜就好", artist: "陳雷", category: "台語", isPractice: false, origId: "GPoTmtykcGY", ktvId: "9vPVoBOQSDs", guessStart: 0, guessEnd: 15, singStart: 18, singDuration: 60 },
+      { id: "yt_14", title: "你那麼愛她", artist: "林隆璇", category: "流行", isPractice: false, origId: "dy70lVVxhh4", ktvId: "FZqDycIYils", guessStart: 0, guessEnd: 25, singStart: 32, singDuration: 60 },
+      { id: "yt_16", title: "忠孝東路走九遍", artist: "動力火車", category: "流行", isPractice: false, origId: "hFJAzTqYFHc", ktvId: "ATPdr-yu7KI", guessStart: 6, guessEnd: 36, singStart: 185, singDuration: 60 },
+      { id: "yt_15", title: "Baby Shark", artist: "經典兒歌", category: "兒歌", isPractice: false, origId: "XqZsoesa55w", ktvId: "l8H3m7IOEbY", guessStart: 10, guessEnd: 25, singStart: 20, singDuration: 60 },
+      { id: "yt_20", title: "你是我的眼", artist: "蕭煌奇", category: "流行", isPractice: false, origId: "D7fFC4t4OiY", ktvId: "RBoEoSLurmQ", guessStart: 4, guessEnd: 34, singStart: 105, singDuration: 60 },
+      { id: "yt_19", title: "甲乙丙丁", artist: "李佳薇", category: "近期熱門", isPractice: false, origId: "u8RvTDANlDY", ktvId: "T9WGNrCjbLA", guessStart: 0, guessEnd: 15, singStart: 131, singDuration: 60 },
+      { id: "yt_1", title: "稻香", artist: "周杰倫", category: "流行", isPractice: false, origId: "sHD_z90ZKV0", ktvId: "XNBElISgdLg", guessStart: 0, guessEnd: 15, singStart: 50, singDuration: 60 },
+      { id: "yt_17", title: "恰似你的溫柔", artist: "蔡琴", category: "經典老歌", isPractice: false, origId: "f78gMluQS5w", ktvId: "f78gMluQS5w", guessStart: 0, guessEnd: 25, singStart: 17, singDuration: 60 },
+      { id: "yt_27", title: "向前走", artist: "林強", category: "台語", isPractice: false, origId: "gD14iiXq7Xw", ktvId: "CN9zFJqHp5M", guessStart: 0, guessEnd: 18, singStart: 20, singDuration: 60 },
+      { id: "yt_18", title: "日不落", artist: "蔡依林", category: "流行", isPractice: false, origId: "1GA8z-Wliew", ktvId: "q_nvb-Grzh8", guessStart: 0, guessEnd: 15, singStart: 15, singDuration: 60 },
+      { id: "yt_23", title: "後來", artist: "劉若英", category: "流行", isPractice: false, origId: "HI3B1FjwjP8", ktvId: "tJkkxnVtWZA", guessStart: 0, guessEnd: 11, singStart: 207, singDuration: 60 },
+      { id: "yt_21", title: "我相信", artist: "楊培安", category: "流行", isPractice: false, origId: "V5b-kzEbwA8", ktvId: "FDFkgUnap8Q", guessStart: 0, guessEnd: 15, singStart: 15, singDuration: 60 },
+      { id: "yt_4", title: "月亮代表我的心", artist: "鄧麗君", category: "經典老歌", isPractice: false, origId: "IiFm7AWP9n4", ktvId: "0nfwpr4COIY", guessStart: 0, guessEnd: 15, singStart: 5, singDuration: 60 },
+      { id: "yt_22", title: "對面的女孩看過來", artist: "任賢齊", category: "流行", isPractice: false, origId: "6aosRlnxg9I", ktvId: "2pK0oNlJMd0", guessStart: 0, guessEnd: 10, singStart: 90, singDuration: 60 },
+      { id: "yt_11", title: "APT.", artist: "ROSÉ & Bruno Mars", category: "近期熱門", isPractice: false, origId: "ekr2nIex040", ktvId: "6XOPm1a6Mc0", guessStart: 0, guessEnd: 15, singStart: 12, singDuration: 60 },
+      { id: "yt_25", title: "掌聲響起", artist: "鳳飛飛", category: "經典老歌", isPractice: false, origId: "UQsuqE0KZe0", ktvId: "WP6bz93ANZ0", guessStart: 0, guessEnd: 10, singStart: 61, singDuration: 60 },
+      { id: "yt_26", title: "Super Star", artist: "S.H.E", category: "流行", isPractice: false, origId: "gr5fNKK2FaA", ktvId: "3XeDvW3pskw", guessStart: 0, guessEnd: 15, singStart: 146, singDuration: 60 },
+      { id: "yt_28", title: "我們的愛", artist: "飛兒樂團", category: "流行", isPractice: false, origId: "88D2-J_pk7A", ktvId: "ViyZMyXhiX8", guessStart: 35, guessEnd: 55, singStart: 90, singDuration: 60 },
+      { id: "yt_31", title: "子曰", artist: "卜學亮", category: "流行", isPractice: false, origId: "K0AlWouVI9s", ktvId: "prZkL5TKf4M", guessStart: 0, guessEnd: 15, singStart: 30, singDuration: 60 },
+      { id: "yt_30", title: "挪威的森林", artist: "伍佰", category: "流行", isPractice: false, origId: "gPpZJlE0Ca8", ktvId: "lCNM3AomfaM", guessStart: 0, guessEnd: 18, singStart: 185, singDuration: 60 }
+    ];
+
+    // =========================================================================
+    // 2. 狀態管理與 DOM 參照
+    // =========================================================================
+    let songs = loadSongs();
+    let currentIndex = 0;
+    let editingId = null;
+
+    // 播放階段：idle | guess_loading | guess_playing | guess_paused | guess_done | sing_loading | sing_playing | sing_paused | sing_done
+    let phase = "idle";
+    let blackoutOn = true;
+    let answerRevealed = false;
+
+    let introTargetDur = 15;       // 相對 guessStart 的總播放秒數（含 +5 秒延長）
+    let introElapsed = 0;
+    let singTotal = 60;
+    let singRemaining = 60;
+    let activeVideoId = "";        // 目前播放器載入中的影片 ID
+    let activeVideoRole = "orig";  // "orig" | "ktv"
+
+    let ytPlayer = null;
+    let ytReady = false;
+    let pendingAction = null;
+    let tickTimer = null;
+    let apiTimeoutTimer = null;
+    let toastTimer = null;
+    let ccRetryTimers = [];
+    let ccTickCounter = 0;
+    let drawerOpen = false;
+    let confirmHandler = null;
+
+    const elTrackCounter = document.getElementById("trackCounter");
+    const elAnswerChip = document.getElementById("answerChip");
+    const elBlackoutMask = document.getElementById("blackoutMask");
+    const elMaskBadge = document.getElementById("maskBadge");
+    const elEqBars = document.getElementById("eqBars");
+    const elMaskStatus = document.getElementById("maskStatus");
+    const elMaskAnswerReveal = document.getElementById("maskAnswerReveal");
+    const elMaskProgressFill = document.getElementById("maskProgressFill");
+    const elMaskTimeText = document.getElementById("maskTimeText");
+    const elSingBadge = document.getElementById("singCornerBadge");
+    const elSingNum = document.getElementById("singCountdownNum");
+    const elErrorOverlay = document.getElementById("errorOverlay");
+    const elErrorTitle = document.getElementById("errorTitle");
+    const elErrorDesc = document.getElementById("errorDesc");
+    const elErrorActions = document.getElementById("errorActions");
+    const elToast = document.getElementById("toast");
+
+    const btnPlayIntro = document.getElementById("btnPlayIntro");
+    const btnBlackout = document.getElementById("btnBlackout");
+    const btnAnswer = document.getElementById("btnAnswer");
+
+    const elDrawer = document.getElementById("drawer");
+    const elDrawerBackdrop = document.getElementById("drawerBackdrop");
+    const elDrawerCount = document.getElementById("drawerCount");
+    const elSongList = document.getElementById("songList");
+
+    const fTitle = document.getElementById("fTitle");
+    const fArtist = document.getElementById("fArtist");
+    const fCategory = document.getElementById("fCategory");
+    const fIsPractice = document.getElementById("fIsPractice");
+    const fOrig = document.getElementById("fOrig");
+    const fKtv = document.getElementById("fKtv");
+    const fIntroStart = document.getElementById("fIntroStart");
+    const fIntroEnd = document.getElementById("fIntroEnd");
+    const fSingStart = document.getElementById("fSingStart");
+    const fSingDur = document.getElementById("fSingDur");
+    const hOrig = document.getElementById("hOrig");
+    const hKtv = document.getElementById("hKtv");
+    const hIntroStart = document.getElementById("hIntroStart");
+    const hIntroEnd = document.getElementById("hIntroEnd");
+    const hSingStart = document.getElementById("hSingStart");
+    const btnCancelEdit = document.getElementById("btnCancelEdit");
+    const btnSaveSong = document.getElementById("btnSaveSong");
+
+    const elConfirmBackdrop = document.getElementById("confirmBackdrop");
+    const elConfirmTitle = document.getElementById("confirmTitle");
+    const elConfirmMsg = document.getElementById("confirmMsg");
+
+    // =========================================================================
+    // 3. 通用輔助函式（儲存、時間解析、YouTube ID 擷取、編號計算）
+    // =========================================================================
+    function cloneDefaultSongs() {
+      return DEFAULT_SONGS.map((s) => ({ ...s }));
+    }
+
+    function normalizeSong(raw, idx) {
+      const guessStart = Math.max(0, Number(raw && raw.guessStart) || 0);
+      const rawEnd = Number(raw && raw.guessEnd);
+      const guessEnd = Number.isFinite(rawEnd) && rawEnd > guessStart ? rawEnd : guessStart + 15;
+      const singStart = Math.max(0, Number(raw && raw.singStart) || 0);
+      const singDuration = Math.min(180, Math.max(5, Number(raw && raw.singDuration) || 60));
+      return {
+        id: String((raw && raw.id) || ("song_" + Date.now() + "_" + idx)),
+        title: String((raw && raw.title) || "未命名歌曲").trim(),
+        artist: String((raw && raw.artist) || "").trim(),
+        category: String((raw && raw.category) || "流行").trim(),
+        isPractice: Boolean(raw && raw.isPractice),
+        origId: extractYouTubeId(raw && raw.origId),
+        ktvId: extractYouTubeId(raw && raw.ktvId),
+        guessStart,
+        guessEnd,
+        singStart,
+        singDuration
+      };
+    }
+
+    function sortPracticeFirst(list) {
+      const practices = list.filter((s) => s.isPractice);
+      const formals = list.filter((s) => !s.isPractice);
+      return [...practices, ...formals];
+    }
+
+    function loadSongs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return cloneDefaultSongs();
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed) || parsed.length === 0) return cloneDefaultSongs();
+        return sortPracticeFirst(parsed.map((item, i) => normalizeSong(item, i)));
+      } catch (e) {
+        return cloneDefaultSongs();
+      }
+    }
+
+    function saveSongs() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(songs));
+      } catch (e) {
+        showToast("瀏覽器儲存空間不足，請改用匯出 JSON 備份");
+      }
+    }
+
+    function currentSong() {
+      if (!songs.length) return null;
+      if (currentIndex < 0) currentIndex = 0;
+      if (currentIndex >= songs.length) currentIndex = songs.length - 1;
+      return songs[currentIndex];
+    }
+
+    function getSongOrderInfo(idx) {
+      const s = songs[idx];
+      const formalList = songs.filter((x) => !x.isPractice);
+      const formalTotal = formalList.length;
+      if (!s) return { isPractice: false, formalNum: 0, formalTotal };
+      if (s.isPractice) {
+        const practiceIdx = songs.slice(0, idx + 1).filter((x) => x.isPractice).length;
+        return { isPractice: true, practiceIdx, formalNum: 0, formalTotal };
+      }
+      const formalNum = songs.slice(0, idx + 1).filter((x) => !x.isPractice).length;
+      return { isPractice: false, formalNum, formalTotal };
+    }
+
+    function extractYouTubeId(input) {
+      const str = String(input || "").trim();
+      if (!str) return "";
+      if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str;
+      const patterns = [
+        /[?&]v=([a-zA-Z0-9_-]{11})/,
+        /youtu\.be\/([a-zA-Z0-9_-]{11})/,
+        /youtube(?:-nocookie)?\.com\/embed\/([a-zA-Z0-9_-]{11})/,
+        /youtube\.com\/shorts\/([a-zA-Z0-9_-]{11})/,
+        /youtube\.com\/live\/([a-zA-Z0-9_-]{11})/
+      ];
+      for (let i = 0; i < patterns.length; i++) {
+        const m = str.match(patterns[i]);
+        if (m && m[1]) return m[1];
+      }
+      return str;
+    }
+
+    function parseTimeSec(val, fallback) {
+      const str = String(val ?? "").trim();
+      if (!str) return fallback;
+      if (str.includes(":")) {
+        const parts = str.split(":").map((p) => Number(p.trim()));
+        if (parts.some((n) => !Number.isFinite(n) || n < 0)) return fallback;
+        if (parts.length === 2) return Math.round(parts[0] * 60 + parts[1]);
+        if (parts.length === 3) return Math.round(parts[0] * 3600 + parts[1] * 60 + parts[2]);
+      }
+      const num = Number(str);
+      return Number.isFinite(num) && num >= 0 ? Math.round(num) : fallback;
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return m + ":" + String(r).padStart(2, "0");
+    }
+
+    function formatCountdown(sec) {
+      const s = Math.max(0, Math.ceil(Number(sec) || 0));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return String(m).padStart(2, "0") + ":" + String(r).padStart(2, "0");
+    }
+
+    function esc(str) {
+      return String(str ?? "").replace(/[&<>"']/g, (ch) => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+      ));
+    }
+
+    function showToast(msg) {
+      elToast.textContent = msg;
+      elToast.classList.add("show");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        elToast.classList.remove("show");
+      }, 2600);
+    }
+
+    function openConfirm(title, message, onConfirm) {
+      elConfirmTitle.textContent = title;
+      elConfirmMsg.textContent = message;
+      confirmHandler = onConfirm;
+      elConfirmBackdrop.classList.add("open");
+    }
+
+    function closeConfirm() {
+      elConfirmBackdrop.classList.remove("open");
+      confirmHandler = null;
+    }
+
+    function showErrorOverlay(title, desc, actions) {
+      elErrorTitle.textContent = title;
+      elErrorDesc.textContent = desc;
+      elErrorActions.innerHTML = "";
+      (actions || []).forEach((act) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = act.cls || "sm-btn";
+        btn.textContent = act.label;
+        btn.addEventListener("click", act.onClick);
+        elErrorActions.appendChild(btn);
+      });
+      elErrorOverlay.classList.add("visible");
+    }
+
+    function hideErrorOverlay() {
+      elErrorOverlay.classList.remove("visible");
+    }
+
+    // =========================================================================
+    // 4. YouTube IFrame Player API 初始化與防自動字幕機制
+    // =========================================================================
+    function disableYouTubeCaptions() {
+      if (!ytReady || !ytPlayer) return;
+      let loadedMods = null;
+      try {
+        if (typeof ytPlayer.getOptions === "function") {
+          const opts = ytPlayer.getOptions();
+          if (Array.isArray(opts)) loadedMods = opts;
+        }
+      } catch (e) {}
+
+      ["captions", "cc"].forEach((mod) => {
+        try {
+          if (loadedMods && loadedMods.includes(mod) && typeof ytPlayer.setOption === "function") {
+            ytPlayer.setOption(mod, "track", {});
+          }
+        } catch (e) {}
+        try {
+          if (typeof ytPlayer.unloadModule === "function") {
+            ytPlayer.unloadModule(mod);
+          }
+        } catch (e) {}
+      });
+    }
+
+    function scheduleDisableCaptions() {
+      disableYouTubeCaptions();
+      ccRetryTimers.forEach((t) => clearTimeout(t));
+      ccRetryTimers = [
+        setTimeout(disableYouTubeCaptions, 350),
+        setTimeout(disableYouTubeCaptions, 1100),
+        setTimeout(disableYouTubeCaptions, 2500)
+      ];
+    }
+
+    function initYouTubeAPI() {
+      if (window.location.protocol === "file:") {
+        showErrorOverlay(
+          "偵測到本機 file:// 開啟",
+          "YouTube 嵌入播放器在直接雙擊 HTML 檔（file://）時容易觸發 Error 153。建議上傳至 GitHub Pages 或使用本機伺服器（如 python -m http.server 8000）開啟。",
+          [{ label: "我知道了，仍嘗試載入", cls: "sm-btn save", onClick: hideErrorOverlay }]
+        );
+      }
+
+      apiTimeoutTimer = setTimeout(() => {
+        if (!ytReady) {
+          showErrorOverlay(
+            "YouTube 播放器載入逾時",
+            "目前無法連線至 YouTube IFrame API，請確認網路連線是否暢通或未封鎖 youtube.com。",
+            [{ label: "🔄 重新整理頁面", cls: "sm-btn save", onClick: () => window.location.reload() }]
+          );
+        }
+      }, 12000);
+
+      window.onYouTubeIframeAPIReady = function () {
+        const playerVars = {
+          autoplay: 0,
+          controls: 1,
+          disablekb: 1,
+          fs: 0,
+          cc_load_policy: 0,
+          iv_load_policy: 3,
+          modestbranding: 1,
+          rel: 0,
+          playsinline: 1,
+          enablejsapi: 1
+        };
+        if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+          playerVars.origin = window.location.origin;
+        }
+
+        const firstSong = currentSong();
+        const firstId = firstSong ? extractYouTubeId(firstSong.origId) : "";
+
+        ytPlayer = new YT.Player("ytPlayerMount", {
+          // 改回標準 youtube.com 網域，讓已登入的 YouTube Premium 帳號正常生效免廣告
+          host: "https://www.youtube.com",
+          width: "100%",
+          height: "100%",
+          videoId: firstId || undefined,
+          playerVars,
+          events: {
+            onReady: onPlayerReady,
+            onStateChange: onPlayerStateChange,
+            onApiChange: scheduleDisableCaptions,
+            onError: onPlayerError
+          }
+        });
+      };
+
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      tag.async = true;
+      document.head.appendChild(tag);
+    }
+
+    function onPlayerReady() {
+      ytReady = true;
+      if (apiTimeoutTimer) {
+        clearTimeout(apiTimeoutTimer);
+        apiTimeoutTimer = null;
+      }
+      try {
+        ytPlayer.setVolume(100);
+        ytPlayer.unMute();
+      } catch (e) {}
+
+      const firstSong = currentSong();
+      if (firstSong) {
+        const firstId = extractYouTubeId(firstSong.origId);
+        if (firstId) {
+          activeVideoId = firstId;
+          activeVideoRole = "orig";
+        }
+      }
+      scheduleDisableCaptions();
+      startTickLoop();
+
+      if (typeof pendingAction === "function") {
+        const fn = pendingAction;
+        pendingAction = null;
+        fn();
+      } else {
+        updateUI();
+      }
+    }
+
+    function onPlayerStateChange(event) {
+      if (!window.YT || !YT.PlayerState) return;
+      const st = event.data;
+
+      if (st === YT.PlayerState.PLAYING) {
+        hideErrorOverlay();
+        scheduleDisableCaptions();
+        if (phase === "guess_loading") {
+          phase = "guess_playing";
+          try { ytPlayer.setVolume(100); } catch (e) {}
+          updateUI();
+        } else if (phase === "sing_loading") {
+          phase = "sing_playing";
+          blackoutOn = false; // 伴奏正式開播後才淡出黑幕，避免閃出標題或前一支畫面
+          try { ytPlayer.setVolume(100); } catch (e) {}
+          updateUI();
+        }
+      } else if (st === YT.PlayerState.ENDED) {
+        if (phase === "guess_playing") {
+          phase = "guess_done";
+          introElapsed = introTargetDur;
+          updateUI();
+        } else if (phase === "sing_playing") {
+          phase = "sing_done";
+          singRemaining = 0;
+          try { ytPlayer.setVolume(100); } catch (e) {}
+          updateUI();
+        }
+      }
+    }
+
+    function onPlayerError(event) {
+      const code = event ? event.data : 0;
+      const s = currentSong();
+      const roleLabel = activeVideoRole === "ktv" ? "KTV 伴奏影片" : "原唱 MV 影片";
+      const vid = activeVideoId || (s ? (activeVideoRole === "ktv" ? s.ktvId : s.origId) : "");
+
+      let desc = `載入${roleLabel}失敗（Error ${code}）。`;
+      if (code === 2) {
+        desc = `${roleLabel}的 YouTube 連結或 ID 格式不正確（Error 2），請到「歌單後台」檢查。`;
+      } else if (code === 5) {
+        desc = `瀏覽器 HTML5 播放器發生錯誤（Error 5），請重新嘗試或更換影片。`;
+      } else if (code === 100) {
+        desc = `此${roleLabel}已被刪除或設為私人影片（Error 100），請到後台更換連結。`;
+      } else if (code === 101 || code === 150) {
+        desc = `版權方禁止此${roleLabel}在外部網頁嵌入播放（Error ${code}）。建議到後台換一個可嵌入的版本，或直接在新分頁開啟。`;
+      } else if (code === 153) {
+        desc = `嵌入來源驗證失敗（Error 153）。請確認網頁是透過 HTTPS（例如 GitHub Pages）或 localhost 伺服器開啟，而非在 App 預覽盒或 file:// 中直接開啟。`;
+      }
+
+      const actions = [];
+      if (vid) {
+        actions.push({
+          label: "↗ 新分頁開啟 YouTube",
+          cls: "sm-btn cyan",
+          onClick: () => window.open("https://www.youtube.com/watch?v=" + encodeURIComponent(vid), "_blank", "noopener")
+        });
+      }
+      if (activeVideoRole === "ktv" && s && extractYouTubeId(s.origId) && extractYouTubeId(s.origId) !== vid) {
+        actions.push({
+          label: "🎵 改播原唱 MV 救援",
+          cls: "sm-btn save",
+          onClick: () => {
+            hideErrorOverlay();
+            startSingingWithVideo(extractYouTubeId(s.origId), "orig");
+          }
+        });
+      }
+      actions.push({
+        label: "⚙️ 去後台換連結",
+        cls: "sm-btn",
+        onClick: () => {
+          hideErrorOverlay();
+          openDrawer();
+          if (s) populateFormForEdit(s.id);
+        }
+      });
+      actions.push({
+        label: "關閉提示",
+        cls: "sm-btn",
+        onClick: hideErrorOverlay
+      });
+
+      if (phase === "guess_loading" || phase === "guess_playing") phase = "idle";
+      if (phase === "sing_loading" || phase === "sing_playing") phase = "idle";
+      updateUI();
+      showErrorOverlay(`無法播放此影片（Error ${code}）`, desc, actions);
+    }
+
+    // =========================================================================
+    // 5. 核心播放控制與計時淡出迴圈
+    // =========================================================================
+    function startTickLoop() {
+      if (tickTimer) clearInterval(tickTimer);
+      tickTimer = setInterval(tick, 100);
+    }
+
+    function tick() {
+      if (!ytReady || !ytPlayer) return;
+      const s = currentSong();
+      if (!s) return;
+
+      try {
+        const cur = typeof ytPlayer.getCurrentTime === "function" ? ytPlayer.getCurrentTime() : 0;
+
+        if (phase === "guess_playing") {
+          const gs = Number(s.guessStart) || 0;
+          const elapsed = Math.max(0, cur - gs);
+          introElapsed = Math.min(introTargetDur, elapsed);
+          const rem = introTargetDur - elapsed;
+
+          if (rem <= 0) {
+            ytPlayer.pauseVideo();
+            ytPlayer.setVolume(100);
+            phase = "guess_done";
+            introElapsed = introTargetDur;
+          } else if (rem <= 0.8) {
+            const vol = Math.max(0, Math.round((rem / 0.8) * 100));
+            ytPlayer.setVolume(vol);
+          } else {
+            ytPlayer.setVolume(100);
+          }
+          updateProgressDisplay();
+        } else if (phase === "sing_playing") {
+          // 持續監控：若廣告結束或影片切換後 YouTube 重新載入字幕模組，立即卸載
+          ccTickCounter++;
+          if (ccTickCounter % 12 === 0) {
+            try {
+              const mods = typeof ytPlayer.getOptions === "function" ? ytPlayer.getOptions() : [];
+              if (Array.isArray(mods) && (mods.includes("captions") || mods.includes("cc"))) {
+                disableYouTubeCaptions();
+              }
+            } catch (e) {}
+          }
+
+          const ss = Number(s.singStart) || 0;
+          const elapsed = Math.max(0, cur - ss);
+          singRemaining = Math.max(0, singTotal - elapsed);
+
+          if (singRemaining <= 0) {
+            ytPlayer.pauseVideo();
+            ytPlayer.setVolume(100);
+            phase = "sing_done";
+            singRemaining = 0;
+            showToast(s.isPractice ? "🎉 範例練習結束！按 → 進入正式第 1 題" : "🎉 接唱時間到！掌聲鼓勵！");
+            updateUI();
+            return;
+          } else if (singRemaining <= FADE_SEC) {
+            const vol = Math.max(0, Math.round((singRemaining / FADE_SEC) * 100));
+            ytPlayer.setVolume(vol);
+          } else {
+            ytPlayer.setVolume(100);
+          }
+          updateSingBadge();
+        }
+      } catch (e) {
+        // 忽略播放器切換瞬間之取值錯誤
+      }
+    }
+
+    function ensurePlayerReady(callback) {
+      if (ytReady && ytPlayer) {
+        callback();
+      } else {
+        pendingAction = callback;
+        showToast("正在連線 YouTube 播放器，請稍候...");
+      }
+    }
+
+    function loadAndPlayVideo(videoId, startSec, role) {
+      activeVideoId = videoId;
+      activeVideoRole = role;
+      try {
+        ytPlayer.unMute();
+        ytPlayer.setVolume(100);
+        ytPlayer.loadVideoById({
+          videoId,
+          startSeconds: Math.max(0, Number(startSec) || 0)
+        });
+      } catch (e) {
+        showToast("無法啟動播放器，請再試一次");
+      }
+    }
+
+    function handlePlayIntro() {
+      const s = currentSong();
+      if (!s) return showToast("目前歌單為空，請先到後台新增歌曲");
+
+      // 若正在播放前奏 → 暫停
+      if (phase === "guess_playing") {
+        try { ytPlayer.pauseVideo(); } catch (e) {}
+        phase = "guess_paused";
+        updateUI();
+        return;
+      }
+
+      // 若前奏暫停中 → 繼續播放
+      if (phase === "guess_paused") {
+        try {
+          ytPlayer.setVolume(100);
+          ytPlayer.playVideo();
+        } catch (e) {}
+        phase = "guess_playing";
+        updateUI();
+        return;
+      }
+
+      // 若正在開唱 → 切換暫停/繼續
+      if (phase === "sing_playing") {
+        try { ytPlayer.pauseVideo(); } catch (e) {}
+        phase = "sing_paused";
+        updateUI();
+        return;
+      }
+      if (phase === "sing_paused") {
+        try {
+          ytPlayer.setVolume(100);
+          ytPlayer.playVideo();
+        } catch (e) {}
+        phase = "sing_playing";
+        updateUI();
+        return;
+      }
+
+      // 重新從頭播放前奏（一律先確保黑幕蓋上防暴雷）
+      const origId = extractYouTubeId(s.origId);
+      if (!origId) {
+        showToast("這首歌尚未填入原唱 MV 連結，請到後台編輯");
+        openDrawer();
+        populateFormForEdit(s.id);
+        return;
+      }
+
+      ensurePlayerReady(() => {
+        hideErrorOverlay();
+        blackoutOn = true;
+        const gs = Number(s.guessStart) || 0;
+        const ge = Number(s.guessEnd) || (gs + 15);
+        introTargetDur = Math.max(3, ge - gs);
+        introElapsed = 0;
+        phase = "guess_loading";
+        updateUI();
+
+        // 等待黑幕確實覆蓋再切影片
+        setTimeout(() => {
+          if (phase !== "guess_loading") return;
+          loadAndPlayVideo(origId, gs, "orig");
+        }, 120);
+      });
+    }
+
+    function handlePlus5() {
+      const s = currentSong();
+      if (!s) return;
+
+      // 若在接唱階段按 +5 秒 → 順延接唱倒數 5 秒
+      if (phase === "sing_playing" || phase === "sing_paused") {
+        singTotal += 5;
+        singRemaining += 5;
+        showToast("🎤 接唱時間已延長 +5 秒！");
+        updateUI();
+        return;
+      }
+
+      const origId = extractYouTubeId(s.origId);
+      if (!origId) return showToast("尚未設定原唱連結");
+
+      ensurePlayerReady(() => {
+        hideErrorOverlay();
+        blackoutOn = true;
+        const gs = Number(s.guessStart) || 0;
+        if (phase === "idle" || phase === "sing_done") {
+          const base = Math.max(3, (Number(s.guessEnd) || (gs + 15)) - gs);
+          introTargetDur = base + 5;
+          introElapsed = 0;
+          phase = "guess_loading";
+          updateUI();
+          loadAndPlayVideo(origId, gs, "orig");
+        } else {
+          introTargetDur += 5;
+          try {
+            ytPlayer.setVolume(100);
+            if (activeVideoId === origId && activeVideoRole === "orig") {
+              ytPlayer.playVideo();
+              phase = "guess_playing";
+            } else {
+              phase = "guess_loading";
+              loadAndPlayVideo(origId, gs + introElapsed, "orig");
+            }
+          } catch (e) {}
+          updateUI();
+        }
+        showToast("⏱️ 已延長 +5 秒提示！");
+      });
+    }
+
+    function startSingingWithVideo(videoId, role) {
+      const s = currentSong();
+      if (!s) return;
+      ensurePlayerReady(() => {
+        hideErrorOverlay();
+        answerRevealed = true;
+        singTotal = Math.max(5, Number(s.singDuration) || 60);
+        singRemaining = singTotal;
+        ccTickCounter = 0;
+        // 先保持黑幕直到 onStateChange(PLAYING) 才淡出，防止切影片閃出縮圖或標題
+        blackoutOn = true;
+        phase = "sing_loading";
+        updateUI();
+
+        const ss = Math.max(0, Number(s.singStart) || 0);
+        setTimeout(() => {
+          if (phase !== "sing_loading") return;
+          loadAndPlayVideo(videoId, ss, role);
+        }, 120);
+      });
+    }
+
+    function handleRevealSing() {
+      const s = currentSong();
+      if (!s) return showToast("目前歌單為空");
+      const ktvId = extractYouTubeId(s.ktvId);
+      const origId = extractYouTubeId(s.origId);
+      const targetId = ktvId || origId;
+      const role = ktvId ? "ktv" : "orig";
+
+      if (!targetId) {
+        showToast("這首歌尚未設定伴奏或原唱連結");
+        openDrawer();
+        populateFormForEdit(s.id);
+        return;
+      }
+      if (!ktvId) {
+        showToast("未設定 KTV 伴奏，將改以原唱 MV 開唱");
+      }
+      startSingingWithVideo(targetId, role);
+    }
+
+    function handleReplay() {
+      const s = currentSong();
+      if (!s) return;
+      if (phase === "sing_playing" || phase === "sing_paused" || phase === "sing_done" || phase === "sing_loading") {
+        handleRevealSing();
+      } else {
+        phase = "idle";
+        handlePlayIntro();
+      }
+    }
+
+    function handleToggleBlackout() {
+      blackoutOn = !blackoutOn;
+      updateUI();
+    }
+
+    function handleToggleAnswer() {
+      answerRevealed = !answerRevealed;
+      updateUI();
+    }
+
+    function selectSong(idx) {
+      if (!songs.length) return;
+      currentIndex = ((idx % songs.length) + songs.length) % songs.length;
+      const s = currentSong();
+
+      // 切歌立刻蓋上黑幕並暫停播放，嚴防暴雷
+      blackoutOn = true;
+      answerRevealed = false;
+      phase = "idle";
+      hideErrorOverlay();
+
+      const gs = Number(s.guessStart) || 0;
+      const ge = Number(s.guessEnd) || (gs + 15);
+      introTargetDur = Math.max(3, ge - gs);
+      introElapsed = 0;
+      singTotal = Math.max(5, Number(s.singDuration) || 60);
+      singRemaining = singTotal;
+
+      if (ytReady && ytPlayer) {
+        try {
+          ytPlayer.pauseVideo();
+          ytPlayer.setVolume(100);
+        } catch (e) {}
+      }
+      updateUI();
+      renderSongList();
+    }
+
+    // =========================================================================
+    // 6. 畫面狀態更新（UI 同步）
+    // =========================================================================
+    function updateProgressDisplay() {
+      const pct = introTargetDur > 0 ? Math.min(100, Math.round((introElapsed / introTargetDur) * 100)) : 0;
+      elMaskProgressFill.style.width = pct + "%";
+      elMaskTimeText.textContent = formatTime(introElapsed) + " / " + formatTime(introTargetDur);
+    }
+
+    function updateSingBadge() {
+      const show = (phase === "sing_playing" || phase === "sing_paused" || phase === "sing_done") && !blackoutOn;
+      elSingBadge.classList.toggle("visible", show);
+      elSingNum.textContent = formatCountdown(singRemaining);
+      elSingBadge.classList.remove("warn", "fade");
+      if (singRemaining <= FADE_SEC) {
+        elSingBadge.classList.add("fade");
+      } else if (singRemaining <= 10) {
+        elSingBadge.classList.add("warn");
+      }
+    }
+
+    function updateUI() {
+      const s = currentSong();
+      const info = getSongOrderInfo(currentIndex);
+
+      if (!s) {
+        elTrackCounter.textContent = "尚無歌曲";
+        elTrackCounter.classList.remove("practice-pill");
+        elAnswerChip.textContent = "請至歌單後台新增";
+        elAnswerChip.classList.remove("revealed");
+        elMaskBadge.textContent = "歌單為空";
+        elMaskBadge.classList.remove("practice-badge");
+        elMaskStatus.textContent = "請點擊右上角「歌單後台」新增歌曲";
+        return;
+      }
+
+      // 頂部編號與範例練習標籤
+      if (info.isPractice) {
+        elTrackCounter.textContent = "🎯 範例練習題";
+        elTrackCounter.classList.add("practice-pill");
+        elMaskBadge.textContent = "🎯 範例練習題（熱身試玩）";
+        elMaskBadge.classList.add("practice-badge");
+      } else {
+        elTrackCounter.textContent = `第 ${info.formalNum} / ${info.formalTotal} 題`;
+        elTrackCounter.classList.remove("practice-pill");
+        elMaskBadge.textContent = `第 ${info.formalNum} / ${info.formalTotal} 題`;
+        elMaskBadge.classList.remove("practice-badge");
+      }
+
+      // 答案揭曉顯示
+      const ansText = s.artist ? `${s.title} — ${s.artist}` : s.title;
+      if (answerRevealed) {
+        elAnswerChip.textContent = "🎵 " + ansText;
+        elAnswerChip.classList.add("revealed");
+        elMaskAnswerReveal.textContent = "🎵 " + ansText;
+        elMaskAnswerReveal.classList.add("show");
+      } else {
+        elAnswerChip.textContent = "曲目已隱藏";
+        elAnswerChip.classList.remove("revealed");
+        elMaskAnswerReveal.classList.remove("show");
+      }
+
+      // 黑幕與音浪動畫
+      elBlackoutMask.classList.toggle("hidden-curtain", !blackoutOn);
+      const isPlaying = phase === "guess_playing" || phase === "sing_playing";
+      elEqBars.classList.toggle("active", isPlaying);
+
+      // 中央大字狀態提示
+      if (phase === "idle") {
+        elMaskStatus.textContent = info.isPractice ? "熱身範例題，準備播放前奏" : "準備就緒，等待播放前奏";
+      } else if (phase === "guess_loading") {
+        elMaskStatus.textContent = "正在載入前奏音樂...";
+      } else if (phase === "guess_playing") {
+        elMaskStatus.textContent = "🎵 猜歌前奏播放中...";
+      } else if (phase === "guess_paused") {
+        elMaskStatus.textContent = "⏸️ 前奏已暫停";
+      } else if (phase === "guess_done") {
+        elMaskStatus.textContent = "⏱️ 前奏結束！請搶答或按「+5 秒」";
+      } else if (phase === "sing_loading") {
+        elMaskStatus.textContent = "🎤 正在切換伴唱 MV，準備開唱...";
+      } else if (phase === "sing_playing") {
+        elMaskStatus.textContent = "🎤 接唱進行中（黑幕已手動蓋上）";
+      } else if (phase === "sing_paused") {
+        elMaskStatus.textContent = "⏸️ 接唱已暫停";
+      } else if (phase === "sing_done") {
+        elMaskStatus.textContent = info.isPractice ? "🎉 範例完成！按 → 開始正式第 1 題" : "🎉 本題接唱結束！";
+      }
+
+      // 底部按鈕動態文字與高亮
+      if (phase === "guess_playing" || phase === "sing_playing") {
+        btnPlayIntro.textContent = "⏸ 暫停";
+      } else if (phase === "guess_paused" || phase === "sing_paused") {
+        btnPlayIntro.textContent = "▶ 繼續";
+      } else {
+        btnPlayIntro.textContent = "▶ 播前奏";
+      }
+
+      btnBlackout.classList.toggle("active-state", blackoutOn);
+      btnAnswer.classList.toggle("active-state", answerRevealed);
+
+      updateProgressDisplay();
+      updateSingBadge();
+    }
+
+    // =========================================================================
+    // 7. 歌單後台抽屜（新增 / 編輯 / 排序 / 洗牌 / 匯出 / 匯入 / 重置）
+    // =========================================================================
+    function openDrawer() {
+      drawerOpen = true;
+      elDrawerBackdrop.classList.add("open");
+      elDrawer.classList.add("open");
+      renderSongList();
+    }
+
+    function closeDrawer() {
+      drawerOpen = false;
+      elDrawerBackdrop.classList.remove("open");
+      elDrawer.classList.remove("open");
+    }
+
+    function resetForm() {
+      editingId = null;
+      fTitle.value = "";
+      fArtist.value = "";
+      fCategory.value = "流行";
+      fIsPractice.checked = false;
+      fOrig.value = "";
+      fKtv.value = "";
+      fIntroStart.value = "0:00";
+      fIntroEnd.value = "0:15";
+      fSingStart.value = "0:15";
+      fSingDur.value = "60";
+      btnCancelEdit.style.display = "none";
+      btnSaveSong.textContent = "➕ 新增歌曲";
+      updateFormHints();
+    }
+
+    function populateFormForEdit(id) {
+      const s = songs.find((item) => item.id === id);
+      if (!s) return;
+      editingId = s.id;
+      fTitle.value = s.title;
+      fArtist.value = s.artist;
+      fCategory.value = s.category || "流行";
+      fIsPractice.checked = Boolean(s.isPractice);
+      fOrig.value = s.origId;
+      fKtv.value = s.ktvId;
+      fIntroStart.value = formatTime(s.guessStart);
+      fIntroEnd.value = formatTime(s.guessEnd);
+      fSingStart.value = formatTime(s.singStart);
+      fSingDur.value = String(s.singDuration || 60);
+      btnCancelEdit.style.display = "inline-flex";
+      btnSaveSong.textContent = "💾 儲存修改";
+      updateFormHints();
+      elDrawer.querySelector(".drawer-body").scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function updateFormHints() {
+      const oId = extractYouTubeId(fOrig.value);
+      const kId = extractYouTubeId(fKtv.value);
+      hOrig.textContent = oId ? "解析 ID：" + oId : "";
+      hKtv.textContent = kId ? "解析 ID：" + kId : "";
+      hIntroStart.textContent = formatTime(parseTimeSec(fIntroStart.value, 0));
+      hIntroEnd.textContent = formatTime(parseTimeSec(fIntroEnd.value, 15));
+      hSingStart.textContent = formatTime(parseTimeSec(fSingStart.value, 15));
+    }
+
+    function handleSaveSong() {
+      const title = fTitle.value.trim();
+      if (!title) return showToast("請填寫歌名");
+
+      const origId = extractYouTubeId(fOrig.value);
+      const ktvId = extractYouTubeId(fKtv.value);
+      if (!origId && !ktvId) return showToast("請至少填入原唱或伴奏的 YouTube 連結/ID");
+
+      const guessStart = parseTimeSec(fIntroStart.value, 0);
+      let guessEnd = parseTimeSec(fIntroEnd.value, guessStart + 15);
+      if (guessEnd <= guessStart) guessEnd = guessStart + 15;
+      const singStart = parseTimeSec(fSingStart.value, 0);
+      const singDuration = Math.min(180, Math.max(5, Number(fSingDur.value) || 60));
+
+      const songObj = {
+        id: editingId || ("yt_" + Date.now().toString(36)),
+        title,
+        artist: fArtist.value.trim(),
+        category: fCategory.value.trim() || "流行",
+        isPractice: Boolean(fIsPractice.checked),
+        origId,
+        ktvId,
+        guessStart,
+        guessEnd,
+        singStart,
+        singDuration
+      };
+
+      const curId = currentSong() ? currentSong().id : null;
+      if (editingId) {
+        const idx = songs.findIndex((x) => x.id === editingId);
+        if (idx >= 0) songs[idx] = songObj;
+        showToast("✅ 已更新歌曲：" + title);
+      } else {
+        songs.push(songObj);
+        showToast("✅ 已新增歌曲：" + title);
+      }
+
+      songs = sortPracticeFirst(songs);
+      saveSongs();
+      if (curId) {
+        const newIdx = songs.findIndex((x) => x.id === curId);
+        if (newIdx >= 0) currentIndex = newIdx;
+      }
+      resetForm();
+      renderSongList();
+      updateUI();
+    }
+
+    function renderSongList() {
+      const pCount = songs.filter((x) => x.isPractice).length;
+      const fCount = songs.length - pCount;
+      elDrawerCount.textContent = pCount > 0 ? `${pCount} 範例 + ${fCount} 正式題` : `共 ${fCount} 首`;
+
+      if (!songs.length) {
+        elSongList.innerHTML = `<div style="text-align:center;color:#94a3b8;padding:24px;font-size:13px;">目前尚無歌曲，請從上方新增。</div>`;
+        return;
+      }
+
+      elSongList.innerHTML = songs.map((s, idx) => {
+        const info = getSongOrderInfo(idx);
+        const isActive = idx === currentIndex;
+        const badgeHtml = info.isPractice
+          ? `<span class="practice-tag">🎯 範例</span>`
+          : `<span style="color:#fcd34d;font-weight:900;">#${info.formalNum}</span>`;
+        const origThumb = s.origId ? `https://i.ytimg.com/vi/${encodeURIComponent(s.origId)}/mqdefault.jpg` : "";
+        const ktvThumb = s.ktvId ? `https://i.ytimg.com/vi/${encodeURIComponent(s.ktvId)}/mqdefault.jpg` : "";
+
+        return `
+          <div class="song-item ${isActive ? "active" : ""}" data-idx="${idx}" data-id="${esc(s.id)}">
+            <div class="song-top-row">
+              <div class="song-meta" data-action="select" data-idx="${idx}">
+                <div class="song-title-line">
+                  ${badgeHtml}
+                  <span>${esc(s.title)}</span>
+                  ${s.artist ? `<span style="color:#94a3b8;font-weight:600;font-size:12px;">${esc(s.artist)}</span>` : ""}
+                  <span class="cat-tag">${esc(s.category || "流行")}</span>
+                </div>
+                <div class="song-sub">
+                  前奏 ${formatTime(s.guessStart)}–${formatTime(s.guessEnd)} ｜ 接唱 ${formatTime(s.singStart)} 起（${s.singDuration || 60} 秒）
+                </div>
+              </div>
+              <div class="song-actions">
+                ${s.origId ? `<a class="sm-btn" href="https://www.youtube.com/watch?v=${encodeURIComponent(s.origId)}" target="_blank" rel="noopener">原唱↗</a>` : ""}
+                ${s.ktvId ? `<a class="sm-btn cyan" href="https://www.youtube.com/watch?v=${encodeURIComponent(s.ktvId)}" target="_blank" rel="noopener">伴奏↗</a>` : ""}
+                <button class="sm-btn" type="button" data-action="up" data-idx="${idx}" title="上移">↑</button>
+                <button class="sm-btn" type="button" data-action="down" data-idx="${idx}" title="下移">↓</button>
+                <button class="sm-btn" type="button" data-action="edit" data-id="${esc(s.id)}">編輯</button>
+                <button class="sm-btn danger" type="button" data-action="delete" data-id="${esc(s.id)}">刪</button>
+              </div>
+            </div>
+            <div class="song-thumbs">
+              <div class="thumb-card">
+                ${origThumb ? `<img src="${origThumb}" alt="原唱縮圖" loading="lazy" />` : ""}
+                <span class="thumb-label">原唱：${esc(s.origId || "未設定")}</span>
+              </div>
+              <div class="thumb-card">
+                ${ktvThumb ? `<img src="${ktvThumb}" alt="伴奏縮圖" loading="lazy" />` : ""}
+                <span class="thumb-label">伴奏：${esc(s.ktvId || "未設定")}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function moveSong(idx, delta) {
+      const target = idx + delta;
+      if (target < 0 || target >= songs.length) return;
+      // 不允許把正式題移到範例題上面，也不把範例題移到正式題後面
+      if (Boolean(songs[idx].isPractice) !== Boolean(songs[target].isPractice)) {
+        showToast("範例練習題會固定置頂於正式題之前");
+        return;
+      }
+      const curId = currentSong() ? currentSong().id : null;
+      const tmp = songs[idx];
+      songs[idx] = songs[target];
+      songs[target] = tmp;
+      saveSongs();
+      if (curId) currentIndex = songs.findIndex((x) => x.id === curId);
+      renderSongList();
+      updateUI();
+    }
+
+    function shuffleFormalSongs() {
+      const practices = songs.filter((s) => s.isPractice);
+      const formals = songs.filter((s) => !s.isPractice);
+      for (let i = formals.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = formals[i];
+        formals[i] = formals[j];
+        formals[j] = tmp;
+      }
+      songs = [...practices, ...formals];
+      saveSongs();
+      selectSong(0);
+      showToast("🔀 已隨機打亂所有正式題順序（範例題維持置頂）");
+    }
+
+    function exportSongsJson() {
+      const blob = new Blob([JSON.stringify(songs, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "song-guess-ktv-" + new Date().toISOString().slice(0, 10) + ".json";
+      a.click();
+      showToast("⬇️ 已匯出歌單 JSON");
+    }
+
+    function importSongsJson(file) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const arr = JSON.parse(ev.target.result);
+          if (!Array.isArray(arr) || arr.length === 0) throw new Error("empty");
+          songs = sortPracticeFirst(arr.map((item, i) => normalizeSong(item, i)));
+          saveSongs();
+          selectSong(0);
+          resetForm();
+          showToast(`⬆️ 已匯入 ${songs.length} 首歌曲`);
+        } catch (e) {
+          showToast("❌ JSON 格式錯誤，請確認檔案內容");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // =========================================================================
+    // 8. 事件綁定與鍵盤快捷鍵
+    // =========================================================================
+    document.getElementById("btnPrev").addEventListener("click", () => selectSong(currentIndex - 1));
+    document.getElementById("btnNext").addEventListener("click", () => selectSong(currentIndex + 1));
+    btnPlayIntro.addEventListener("click", handlePlayIntro);
+    document.getElementById("btnPlus5").addEventListener("click", handlePlus5);
+    document.getElementById("btnRevealSing").addEventListener("click", handleRevealSing);
+    document.getElementById("btnReplay").addEventListener("click", handleReplay);
+    btnBlackout.addEventListener("click", handleToggleBlackout);
+    btnAnswer.addEventListener("click", handleToggleAnswer);
+
+    document.getElementById("btnOpenDrawer").addEventListener("click", openDrawer);
+    document.getElementById("btnCloseDrawer").addEventListener("click", closeDrawer);
+    elDrawerBackdrop.addEventListener("click", closeDrawer);
+
+    document.getElementById("btnFullscreen").addEventListener("click", () => {
+      try {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen();
+        } else {
+          document.exitFullscreen();
+        }
+      } catch (e) {
+        showToast("此瀏覽器不支援一鍵全螢幕");
+      }
+    });
+
+    [fOrig, fKtv, fIntroStart, fIntroEnd, fSingStart].forEach((inp) => {
+      inp.addEventListener("input", updateFormHints);
+    });
+    btnSaveSong.addEventListener("click", handleSaveSong);
+    btnCancelEdit.addEventListener("click", resetForm);
+
+    elSongList.addEventListener("click", (e) => {
+      const target = e.target.closest("[data-action]");
+      if (!target) return;
+      const action = target.dataset.action;
+      if (action === "select") {
+        selectSong(Number(target.dataset.idx));
+        closeDrawer();
+      } else if (action === "up") {
+        moveSong(Number(target.dataset.idx), -1);
+      } else if (action === "down") {
+        moveSong(Number(target.dataset.idx), 1);
+      } else if (action === "edit") {
+        populateFormForEdit(target.dataset.id);
+      } else if (action === "delete") {
+        const s = songs.find((x) => x.id === target.dataset.id);
+        if (!s) return;
+        openConfirm("刪除歌曲", `確定要刪除「${s.title}」嗎？`, () => {
+          const curId = currentSong() ? currentSong().id : null;
+          songs = songs.filter((x) => x.id !== s.id);
+          saveSongs();
+          if (curId === s.id) {
+            selectSong(Math.min(currentIndex, Math.max(0, songs.length - 1)));
+          } else {
+            const nextIdx = songs.findIndex((x) => x.id === curId);
+            currentIndex = nextIdx >= 0 ? nextIdx : 0;
+            updateUI();
+          }
+          renderSongList();
+          showToast("🗑️ 已刪除歌曲");
+        });
+      }
+    });
+
+    document.getElementById("btnShuffleSongs").addEventListener("click", shuffleFormalSongs);
+    document.getElementById("btnExportJson").addEventListener("click", exportSongsJson);
+    document.getElementById("inputImportJson").addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) {
+        importSongsJson(e.target.files[0]);
+      }
+      e.target.value = "";
+    });
+    document.getElementById("btnResetDefault").addEventListener("click", () => {
+      openConfirm("恢復預設歌單", "確定要清除目前自訂修改，還原為最終定案的「1 範例 + 30 正式題」預設歌單嗎？", () => {
+        songs = cloneDefaultSongs();
+        saveSongs();
+        selectSong(0);
+        resetForm();
+        showToast("↺ 已還原預設歌單（1 範例 + 30 正式題）");
+      });
+    });
+
+    document.getElementById("btnConfirmCancel").addEventListener("click", closeConfirm);
+    elConfirmBackdrop.addEventListener("click", (e) => {
+      if (e.target === elConfirmBackdrop) closeConfirm();
+    });
+    document.getElementById("btnConfirmOk").addEventListener("click", () => {
+      const fn = confirmHandler;
+      closeConfirm();
+      if (typeof fn === "function") fn();
+    });
+
+    // 全域鍵盤快捷鍵（焦點在輸入框或後台開啟時自動停用）
+    window.addEventListener("keydown", (e) => {
+      if (drawerOpen || elConfirmBackdrop.classList.contains("open")) {
+        if (e.key === "Escape") {
+          closeConfirm();
+          closeDrawer();
+        }
+        return;
+      }
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        handlePlayIntro();
+      } else if (e.key === "h" || e.key === "H") {
+        e.preventDefault();
+        handlePlus5();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        handleRevealSing();
+      } else if (e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        handleReplay();
+      } else if (e.key === "b" || e.key === "B") {
+        e.preventDefault();
+        handleToggleBlackout();
+      } else if (e.key === "a" || e.key === "A") {
+        e.preventDefault();
+        handleToggleAnswer();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        selectSong(currentIndex - 1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        selectSong(currentIndex + 1);
+      }
+    });
+
+    // =========================================================================
+    // 9. 啟動初始化
+    // =========================================================================
+    window.addEventListener("load", () => {
+      resetForm();
+      selectSong(0);
+      initYouTubeAPI();
+    });
+  </script>
+</body>
+</html>
